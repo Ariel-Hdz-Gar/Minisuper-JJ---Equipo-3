@@ -1,0 +1,2 @@
+ALTER TABLE Ventas
+ADD COLUMN Tarjeta_ultimos4 CHAR(4) NULL;

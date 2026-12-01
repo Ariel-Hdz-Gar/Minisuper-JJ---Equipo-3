@@ -102,14 +102,17 @@ function cargarVentasHoy() {
             };
 
             data.forEach(venta => {
-                console.log('Procesando venta:', venta);          // ← ver objeto completo
+                console.log('Procesando venta:', venta);
                 console.log('Id_ventas:', venta.Id_ventas);
                 console.log('Nombre_cliente:', venta.Nombre_cliente);
                 console.log('Metodo_pago:', venta.Metodo_pago);
                 console.log('Total:', venta.Total);
                 const tr    = document.createElement('tr');
                 const color = colores[venta.Metodo_pago] || '#95a5a6';
-                
+                const ultimos4 = venta.Tarjeta_ultimos4;
+                const tarjetaEnmascarada = venta.Metodo_pago === 'Tarjeta' && /^\d{4}$/.test(ultimos4 || '')
+                    ? `<br><small>****.****.****.${ultimos4}</small>`
+                    : '';
 
                 tr.innerHTML = `
                     <td>#${venta.Id_ventas}</td>
@@ -119,6 +122,7 @@ function cargarVentasHoy() {
                                      border-radius: 12px; font-size: 13px;">
                             ${venta.Metodo_pago}
                         </span>
+                        ${tarjetaEnmascarada}
                     </td>
                     <td>$${venta.Total.toFixed(2)}</td>
                 `;

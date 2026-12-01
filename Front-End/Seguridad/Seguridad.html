@@ -70,6 +70,12 @@
         .then(response => response.json())
         .then(data => {
             const mensajeDiv = document.getElementById('mensaje');
+
+            if (data.yaExistia) {
+                mensajeDiv.style.display = 'none';
+                return;
+            }
+
             mensajeDiv.style.display = 'block';
             if (data.success) {
                 mensajeDiv.style.backgroundColor = '#d4edda';

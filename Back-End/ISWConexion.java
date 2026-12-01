@@ -27,23 +27,35 @@ public class ISWConexion
         }
     }
 
-    // Método para registrar un nuevo empleado
-    public static boolean registrarEmpleado(String  Nombre_Completo, String Contraseña)
+    private enum ResultadoRegistroEmpleado { INSERTADO, YA_EXISTIA, ERROR }
+
+    public static ResultadoRegistroEmpleado registrarEmpleado(String Nombre_Completo, String Contraseña)
     {
+        String verificarDuplicado = "SELECT 1 FROM usuarios " +
+                "WHERE Nombre_Completo = ? AND Contraseña = ? LIMIT 1";
         String sql = "INSERT INTO usuarios (ID_Roles, Nombre_Completo, Contraseña) VALUES (2, ?, ?)";
         try (Connection con = conectarDB();
+             PreparedStatement psVerificar = con.prepareStatement(verificarDuplicado);
              PreparedStatement ps = con.prepareStatement(sql))
         {
+            psVerificar.setString(1, Nombre_Completo);
+            psVerificar.setString(2, Contraseña);
+            if (psVerificar.executeQuery().next())
+            {
+                System.out.println("El empleado ya existe: " + Nombre_Completo);
+                return ResultadoRegistroEmpleado.YA_EXISTIA;
+            }
+
             ps.setString(1,  Nombre_Completo);
             ps.setString(2, Contraseña);
             int resultado = ps.executeUpdate();
-            return resultado > 0;
+            return resultado > 0 ? ResultadoRegistroEmpleado.INSERTADO : ResultadoRegistroEmpleado.ERROR;
         }
         catch (SQLException e)
         {
             System.out.println("Error al registrar empleado: " + e.getMessage());
             e.printStackTrace();
-            return false;
+            return ResultadoRegistroEmpleado.ERROR;
         }
     }
 
@@ -219,10 +231,10 @@ public class ISWConexion
 
     public static String registrarVenta(int ID_Clientes, String Metodo_pago,
     double Subtotal, double Total, double Monto_Recibido, double Cambio,
-    boolean esCredito, String productosJson)
+    boolean esCredito, String tarjetaUltimos4, String productosJson)
 {
-    String sqlVenta = "INSERT INTO ventas (ID_Clientes, Fecha_venta, Hora_venta, Metodo_pago, Subtotal, Total, Monto_Recibido, Cambio) " +
-                      "VALUES (?, CURDATE(), CURTIME(), ?, ?, ?, ?, ?)";
+    String sqlVenta = "INSERT INTO ventas (ID_Clientes, Fecha_venta, Hora_venta, Metodo_pago, Subtotal, Total, Monto_Recibido, Cambio, Tarjeta_ultimos4) " +
+                      "VALUES (?, CURDATE(), CURTIME(), ?, ?, ?, ?, ?, ?)";
 
     String sqlDetalle = "INSERT INTO Detalle_Ventas (Id_Ventas, ID_Productos, Cantidad, Precio_unitario) " +
                         "VALUES (?, ?, ?, ?)";
@@ -243,6 +255,7 @@ public class ISWConexion
         psVenta.setDouble(4, Total);
         psVenta.setDouble(5, Monto_Recibido);
         psVenta.setDouble(6, Cambio);
+        psVenta.setString(7, tarjetaUltimos4);
         psVenta.executeUpdate();
 
         // Obtener el ID de la venta recién insertada
@@ -454,7 +467,7 @@ public static String obtenerVentas()
             json.append(rs.getString("Nombre_cliente"));
             json.append("\",\"Metodo_pago\":\"");
             json.append(rs.getString("Metodo_pago"));
-            json.append("\",\"Total\":");
+            json.append(",\"Total\":");
             json.append(rs.getDouble("Total"));
             json.append(",\"Adeudo\":");
             json.append(rs.getDouble("Adeudo"));
@@ -474,7 +487,7 @@ public static String obtenerVentas()
 public static String obtenerVentasHoy()
 {
     String sql = "SELECT v.Id_ventas, COALESCE(c.Nombre_cliente, 'Publico General') as Nombre_cliente, " +
-                 "v.Metodo_pago, v.Total " +
+                 "v.Metodo_pago, v.Tarjeta_ultimos4, v.Total " +
                  "FROM ventas v " +
                  "LEFT JOIN clientes c ON v.ID_Clientes = c.Id_clientes " +
                  "WHERE v.Fecha_venta = CURDATE() " +
@@ -490,11 +503,10 @@ public static String obtenerVentasHoy()
             if (!first) json.append(",");
             json.append("{\"Id_ventas\":");
             json.append(rs.getInt("Id_ventas"));
-            json.append(",\"Nombre_cliente\":\"");
-            json.append(rs.getString("Nombre_cliente"));
-            json.append("\",\"Metodo_pago\":\"");
-            json.append(rs.getString("Metodo_pago"));
-            json.append("\",\"Total\":");
+            json.append(",\"Nombre_cliente\":").append(valorJson(rs.getString("Nombre_cliente")));
+            json.append(",\"Metodo_pago\":").append(valorJson(rs.getString("Metodo_pago")));
+            json.append(",\"Tarjeta_ultimos4\":").append(valorJson(rs.getString("Tarjeta_ultimos4")));
+            json.append(",\"Total\":");
             json.append(rs.getDouble("Total"));
             json.append("}");
             first = false;
@@ -508,6 +520,32 @@ public static String obtenerVentasHoy()
     }
     json.append("]");
     return json.toString();
+}
+
+private static String valorJson(String valor)
+{
+    if (valor == null) return "null";
+
+    StringBuilder escapado = new StringBuilder("\"");
+    for (int indice = 0; indice < valor.length(); indice++) {
+        char caracter = valor.charAt(indice);
+        switch (caracter) {
+            case '"': escapado.append("\\\""); break;
+            case '\\': escapado.append("\\\\"); break;
+            case '\b': escapado.append("\\b"); break;
+            case '\f': escapado.append("\\f"); break;
+            case '\n': escapado.append("\\n"); break;
+            case '\r': escapado.append("\\r"); break;
+            case '\t': escapado.append("\\t"); break;
+            default:
+                if (caracter < 0x20) {
+                    escapado.append(String.format("\\u%04x", (int) caracter));
+                } else {
+                    escapado.append(caracter);
+                }
+        }
+    }
+    return escapado.append('"').toString();
 }
 
     public static String validarLogin(String Nombre_Completo, String Contraseña)
@@ -646,12 +684,15 @@ public static String obtenerVentasHoy()
                 System.out.println("Registro de empleado - Nombre: " + Nombre_Completo
                 + ", Password: [oculto]");
                 
-                boolean success = registrarEmpleado(Nombre_Completo, Contraseña);
+                ResultadoRegistroEmpleado resultado = registrarEmpleado(Nombre_Completo, Contraseña);
 
                 String response;
                 int statusCode;
-                if (success) {
+                if (resultado == ResultadoRegistroEmpleado.INSERTADO) {
                     response = "{\"success\": true, \"mensaje\": \"Empleado registrado correctamente\"}";
+                    statusCode = 200;
+                } else if (resultado == ResultadoRegistroEmpleado.YA_EXISTIA) {
+                    response = "{\"success\": true, \"yaExistia\": true}";
                     statusCode = 200;
                 } else {
                     response = "{\"success\": false, \"mensaje\": \"Error al registrar empleado\"}";
@@ -876,6 +917,10 @@ public static String obtenerVentasHoy()
                ID_Clientes = Integer.parseInt(params.get("id_cliente"));
             }
             String Metodo_pago    = params.get("metodo_pago");
+                String tarjetaUltimos4 = params.get("tarjeta_ultimos4");
+                if (!"Tarjeta".equals(Metodo_pago)) tarjetaUltimos4 = null;
+                boolean tarjetaInvalida = "Tarjeta".equals(Metodo_pago) &&
+                    (tarjetaUltimos4 == null || !tarjetaUltimos4.matches("\\d{4}"));
             double Subtotal       = 0, Total = 0, Monto_Recibido = 0;
             String productosJson  = "";
             boolean esCredito = false;
@@ -905,8 +950,8 @@ public static String obtenerVentasHoy()
 
             System.out.println("Registrando venta - Método: " + Metodo_pago + ", Total: " + Total);
 
-            String result = registrarVenta(ID_Clientes, Metodo_pago, Subtotal, Total, 
-                               Monto_Recibido, Cambio, esCredito, productosJson);
+            String result = tarjetaInvalida ? "error" : registrarVenta(ID_Clientes, Metodo_pago, Subtotal, Total,
+                               Monto_Recibido, Cambio, esCredito, tarjetaUltimos4, productosJson);
 
             String response;
             int statusCode;
@@ -920,8 +965,10 @@ public static String obtenerVentasHoy()
                 statusCode = 200;
             } 
             else {
-                response  = "{\"success\": false, \"mensaje\": \"Error al registrar la venta\"}";
-                statusCode = 500;
+                response  = tarjetaInvalida
+                    ? "{\"success\": false, \"mensaje\": \"Se requieren los ultimos cuatro digitos de la tarjeta\"}"
+                    : "{\"success\": false, \"mensaje\": \"Error al registrar la venta\"}";
+                statusCode = tarjetaInvalida ? 400 : 500;
             }
 
             exchange.getResponseHeaders().set("Content-Type", "application/json");

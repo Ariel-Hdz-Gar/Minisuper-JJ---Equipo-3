@@ -212,12 +212,51 @@
 
         <!-- Solo visible en Tarjeta -->
         <div id="seccion-tarjeta" style="display:none;">
-            <div style="background: #eaf4fb; border-radius: 8px; padding: 15px; margin-bottom: 20px;">
-                <p style="margin:0; color: #555; font-size: 15px;">
-                    🔷 La terminal cobrará el monto exacto.<br>
-                    <strong>Confirma que el pago fue procesado correctamente.</strong>
-                </p>
+            <label for="tipo-tarjeta" style="font-weight:bold;">Tipo de tarjeta:</label>
+            <select id="tipo-tarjeta" style="
+                width: 100%; padding: 10px; margin: 6px 0 12px;
+                border: 1px solid #ccc; border-radius: 6px; font-size: 15px;">
+                <option value="">Selecciona una opción</option>
+                <option value="Credito">Crédito</option>
+                <option value="Debito">Débito</option>
+            </select>
+
+            <label for="nombre-tarjeta" style="font-weight:bold;">Nombre del titular:</label>
+            <input id="nombre-tarjeta" type="text" autocomplete="cc-name" maxlength="80"
+                placeholder="Como aparece en la tarjeta" style="
+                width: 100%; padding: 10px; margin: 6px 0 12px; box-sizing: border-box;
+                border: 1px solid #ccc; border-radius: 6px; font-size: 15px;">
+
+            <label for="numero-tarjeta" style="font-weight:bold;">Número de tarjeta:</label>
+            <input id="numero-tarjeta" type="text" inputmode="numeric" autocomplete="cc-number"
+                maxlength="23" placeholder="1234 5678 9012 3456" oninput="formatearNumeroTarjeta()" style="
+                width: 100%; padding: 10px; margin: 6px 0 12px; box-sizing: border-box;
+                border: 1px solid #ccc; border-radius: 6px; font-size: 17px;">
+
+            <div style="display:flex; gap:12px;">
+                <div style="flex:1;">
+                    <label for="vencimiento-tarjeta" style="font-weight:bold;">Vencimiento:</label>
+                    <input id="vencimiento-tarjeta" type="text" inputmode="numeric" autocomplete="cc-exp"
+                        maxlength="5" placeholder="MM/AA" oninput="formatearVencimientoTarjeta()" style="
+                        width: 100%; padding: 10px; margin: 6px 0 12px; box-sizing: border-box;
+                        border: 1px solid #ccc; border-radius: 6px; font-size: 15px;">
+                </div>
+                <div style="flex:1;">
+                    <label for="cvv-tarjeta" style="font-weight:bold;">CVV:</label>
+                    <input id="cvv-tarjeta" type="password" inputmode="numeric" autocomplete="cc-csc"
+                        maxlength="4" placeholder="3 o 4 dígitos" style="
+                        width: 100%; padding: 10px; margin: 6px 0 12px; box-sizing: border-box;
+                        border: 1px solid #ccc; border-radius: 6px; font-size: 15px;">
+                </div>
             </div>
+
+            <p id="error-tarjeta" role="alert" style="color:#e74c3c; display:none; margin:0 0 12px;">
+                Revisa los datos de la tarjeta e inténtalo de nuevo.
+            </p>
+            <p style="background:#fff7e6; border-radius:6px; padding:10px; margin:0 0 16px; color:#66511a; font-size:13px;">
+                Este módulo de prueba no procesa cargos reales. No se envían ni guardan los datos de la tarjeta;
+                para cobrar se necesita una terminal o pasarela de pago.
+            </p>
         </div>
 
         <!-- Botones -->
@@ -531,9 +570,73 @@ function cobrar(metodoPago) {
         document.getElementById('overlay-pago-titulo').textContent = '🔷 Cobro con Tarjeta';
         document.getElementById('seccion-tarjeta').style.display   = 'block';
         btnConfirmar.style.background = '#009ee3';
+        limpiarDatosTarjeta();
     }
 
+    btnConfirmar.disabled = false;
+    btnConfirmar.style.opacity = '1';
     document.getElementById('overlay-pago').style.display = 'flex';
+}
+
+function formatearNumeroTarjeta() {
+    const input = document.getElementById('numero-tarjeta');
+    const digitos = input.value.replace(/\D/g, '').slice(0, 19);
+    input.value = digitos.replace(/(.{4})/g, '$1 ').trim();
+}
+
+function formatearVencimientoTarjeta() {
+    const input = document.getElementById('vencimiento-tarjeta');
+    const digitos = input.value.replace(/\D/g, '').slice(0, 4);
+    input.value = digitos.length > 2 ? `${digitos.slice(0, 2)}/${digitos.slice(2)}` : digitos;
+}
+
+function validarTarjeta() {
+    const tipo = document.getElementById('tipo-tarjeta').value;
+    const titular = document.getElementById('nombre-tarjeta').value.trim();
+    const numero = document.getElementById('numero-tarjeta').value.replace(/\D/g, '');
+    const vencimiento = document.getElementById('vencimiento-tarjeta').value;
+    const cvv = document.getElementById('cvv-tarjeta').value;
+    const coincidencia = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(vencimiento);
+
+    let mensajeError = '';
+    if (!tipo) {
+        mensajeError = 'Selecciona si la tarjeta es de crédito o débito.';
+    } else if (!titular) {
+        mensajeError = 'Escribe el nombre del titular.';
+    } else if (!/^\d{13,19}$/.test(numero)) {
+        mensajeError = 'El número debe contener entre 13 y 19 dígitos.';
+    } else if (!coincidencia) {
+        mensajeError = 'El vencimiento debe tener el formato MM/AA.';
+    } else if (!vencimientoValido(Number(coincidencia[1]), Number(coincidencia[2]))) {
+        mensajeError = 'La tarjeta está vencida.';
+    } else if (!/^\d{3,4}$/.test(cvv)) {
+        mensajeError = 'El CVV debe tener 3 o 4 dígitos.';
+    }
+
+    const errorTarjeta = document.getElementById('error-tarjeta');
+    if (mensajeError) {
+        errorTarjeta.textContent = mensajeError;
+        errorTarjeta.style.display = 'block';
+        return false;
+    }
+
+    errorTarjeta.style.display = 'none';
+    return true;
+}
+
+function vencimientoValido(mes, anio) {
+    const ahora = new Date();
+    const anioActual = ahora.getFullYear() % 100;
+    return anio > anioActual || (anio === anioActual && mes >= ahora.getMonth() + 1);
+}
+
+function limpiarDatosTarjeta() {
+    document.getElementById('tipo-tarjeta').value = '';
+    document.getElementById('nombre-tarjeta').value = '';
+    document.getElementById('numero-tarjeta').value = '';
+    document.getElementById('vencimiento-tarjeta').value = '';
+    document.getElementById('cvv-tarjeta').value = '';
+    document.getElementById('error-tarjeta').style.display = 'none';
 }
 
 function calcularCambio() {
@@ -563,7 +666,9 @@ function confirmarPago() {
     let montoRecibido = total; // Default para Tarjeta (monto exacto)
     let cambio     = 0;
 
-    if (metodoPagoActual === 'Efectivo') {
+    if (metodoPagoActual === 'Tarjeta' && !validarTarjeta()) {
+        return;
+    } else if (metodoPagoActual === 'Efectivo') {
         montoRecibido = parseFloat(document.getElementById('input-monto-recibido').value) || 0;
         if (montoRecibido < total) {
             alert('⚠️ El monto recibido no puede ser menor al total.');
@@ -572,10 +677,13 @@ function confirmarPago() {
         cambio = montoRecibido - total;
     }
 
-    enviarVenta(metodoPagoActual, total, montoRecibido, cambio);
+    const tarjetaUltimos4 = metodoPagoActual === 'Tarjeta'
+        ? document.getElementById('numero-tarjeta').value.replace(/\D/g, '').slice(-4)
+        : '';
+    enviarVenta(metodoPagoActual, total, montoRecibido, cambio, tarjetaUltimos4);
 }
 
-function enviarVenta(metodoPago, total, montoRecibido, cambio) {
+function enviarVenta(metodoPago, total, montoRecibido, cambio, tarjetaUltimos4 = '') {
     const tbody    = document.querySelector('tbody');
     const filas    = Array.from(tbody.rows).filter(row => row.cells.length > 5);
     const productos = filas.map(row => ({
@@ -591,7 +699,8 @@ function enviarVenta(metodoPago, total, montoRecibido, cambio) {
         monto_recibido: montoRecibido,
         cambio:         cambio,
         id_cliente:     clienteActual.id,
-        productos:      JSON.stringify(productos)
+        productos:      JSON.stringify(productos),
+        tarjeta_ultimos4: metodoPago === 'Tarjeta' ? tarjetaUltimos4 : ''
     });
 
     fetch('http://localhost:8080/api/registrarVenta', {
@@ -633,6 +742,7 @@ function cerrarOverlayPago() {
     document.getElementById('overlay-pago').style.display  = 'none';
     document.getElementById('btn-confirmar-pago').disabled = false;
     document.getElementById('btn-confirmar-pago').style.opacity = '1';
+    limpiarDatosTarjeta();
 }
 
 function obtenerTotal() {

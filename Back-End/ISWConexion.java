@@ -10,7 +10,7 @@ import java.util.Map;
 
 public class ISWConexion
 {
-    private static final String URL      = "jdbc:mariadb://127.0.0.1:3306/isw_db";
+    private static final String URL      = "jdbc:mariadb://mariadb-service:3306/isw_db";
     private static final String DB_USER  = "app_readonly";
     private static final String DB_PASS  = "Password";
 

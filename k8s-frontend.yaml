@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minisuper-frontend-deployment
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: minisuper-frontend
+  template:
+    metadata:
+      labels:
+        app: minisuper-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: arkzg/minisuper-frontend:v1
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minisuper-frontend-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: minisuper-frontend
+  ports:
+    - protocol: TCP
+      port: 8081
+      targetPort: 80

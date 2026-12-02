@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minisuper-backend-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: minisuper-backend
+  template:
+    metadata:
+      labels:
+        app: minisuper-backend
+    spec:
+      containers:
+        - name: backend
+          image: arkzg/minisuper-backend:v1
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minisuper-backend-service
+spec:
+  selector:
+    app: minisuper-backend
+  ports:
+    - port: 8080
+      targetPort: 8080

@@ -1,0 +1,30 @@
+name: Deploy a EC2
+
+# Se ejecuta solo cada vez que haces push a main
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conectar por SSH y desplegar
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/ec2.pem
+          chmod 600 ~/.ssh/ec2.pem
+          ssh -i ~/.ssh/ec2.pem -o StrictHostKeyChecking=accept-new ubuntu@"$HOST" '
+            set -e
+            sudo swapon /swapfile 2>/dev/null || true
+            cd ~/Minisuper-JJ---Equipo-3
+            git fetch origin main
+            git reset --hard origin/main
+            docker compose up -d --build
+            docker image prune -f
+            docker compose ps
+          '

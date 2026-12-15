@@ -1,0 +1,54 @@
+# Minisuper JJ - Equipo 3
+# Levantar:  docker compose up -d --build
+# Abrir:     http://IP_PUBLICA_DE_LA_INSTANCIA   (puerto 80)
+
+services:
+  # El nombre del servicio es "mariadb-service" a propósito: el backend
+  # (ISWConexion.java) tiene hardcodeado jdbc:mariadb://mariadb-service:3306/isw_db,
+  # así no hay que tocar el código.
+  mariadb-service:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_DATABASE: isw_db
+      # Usuario que usa el backend (mismos datos que en ISWConexion.java).
+      # MariaDB le da todos los permisos sobre isw_db.
+      MARIADB_USER: app_readonly
+      MARIADB_PASSWORD: Password
+    volumes:
+      - db_data:/var/lib/mysql
+      # Se ejecuta solo la primera vez (cuando el volumen está vacío)
+      - ./Database/miniDBDev.sql:/docker-entrypoint-initdb.d/01-miniDBDev.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mariadb-service:
+        condition: service_healthy
+    # No se publica el 8080: el frontend (nginx) le hace proxy en /api/
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    volumes:
+      # Reemplaza el nginx.conf de la imagen por uno que conecta con el backend
+      - ./nginx.compose.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  db_data:
